@@ -9,4 +9,5 @@ __pycache__/
 *.wav
 video/previews/
 video/*.log
+docs/templates/
 .DS_Store
