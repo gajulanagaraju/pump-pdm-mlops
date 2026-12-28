@@ -70,17 +70,17 @@ Before training any ML model, the pipeline scientifically proves **which sensors
   - Unsupervised Normal-Only Fallback: `IsolationForestDetector` and PyTorch `LSTMAutoencoderDetector` trained exclusively on healthy (`gt_state == normal`) periods for unlabelled real SCADA deployments.
 - **Operational Event Scoring (`evaluate_events.py`)**: Evaluates failure-by-failure with **$k$-consecutive window persistence (`k = 2`)** to suppress transient single-window false alarms while measuring caught rate, ≥30-min early warning rate, average lead time, and false alarms per pump-week.
 
-### Block 5 — Real-Time Serving, SHAP Attribution & Alert State Machine (`src/serving/`)
+### Block 5 — Real-Time Serving, Sensor Attribution & Alert State Machine (`src/serving/`)
 - **FastAPI Serving Layer (`api.py`)**: Exposes `/v1/ingest/tick`, `/v1/predict/csv`, `/v1/models`, `/v1/drift/run`, `/v1/replay/start`, `/v1/alerts/ack`, Prometheus `/metrics`, and live WebSocket `/ws/stream`.
-- **Per-Alert Sensor Attribution (`explain.py`)**: Uses SHAP `TreeExplainer` (with fast importance-weighted baseline-z fallback) to aggregate feature contributions back to physical sensors and automatically map alerts to the corresponding `FM-01..FM-08` maintenance **Inspection Playbook** from `configs/fm_catalog.yaml`.
+- **Per-Alert Sensor Attribution (`explain.py`)**: Uses an importance-weighted baseline-z method by default, or SHAP `TreeExplainer` when `shap` is installed, to aggregate feature contributions back to physical sensors and automatically map alerts to the corresponding `FM-01..FM-08` maintenance **Inspection Playbook** from `configs/fm_catalog.yaml`.
 - **4-State Operational Alert Machine (`state_machine.py`)**: `NORMAL → WATCH → WARNING → ALERT` with $k$-consecutive persistence and operator acknowledgement tracking.
 - **Interactive Live Operations Console (`frontend/index.html`)**: Single-pane browser dashboard displaying live risk vs. threshold, live sensor streams, per-alert sensor attribution bars, recommended crew inspection actions, per-sensor PSI drift bars, and one-click **Replay Holdout P-01**, **Check Clean Drift**, and **Inject Calibration Drift** controls.
 
 ### Block 6 — MLOps Observability, Drift Detection & Experiment Tracking (`src/monitoring/`, `docker/`)
-- **MLflow Tracking & Model Registry (`http://localhost:5000`)**: Logs every Optuna hyperparameter, CV fold metric, event summary, holdout score, timeline chart, and serialized Champion bundle with `sklearn_version` lineage.
+- **MLflow Tracking (`http://localhost:5000`)**: Logs every Optuna hyperparameter, CV fold metric, event summary, holdout score, timeline chart, and serialized Champion bundle with `sklearn_version` lineage.
 - **Statistical Drift Monitor (`drift_monitor.py`)**: Compares live telemetry against the saved 20,000-row training reference baseline using **Population Stability Index (PSI)**, **2-sample KS test**, **Wasserstein distance**, **sigma mean shift**, and **missingness delta**. Policy: flags `DRIFT ALERT` and sets `retrain_recommended = true` when dataset drift share ≥ 30% or max PSI ≥ 0.25.
   - Verified live test on `FM-01_cavitation`: injecting +18% calibration shift triggered `9/9 sensors drifted` (`flow` PSI = 8.28, `suction_pressure` PSI = 7.79, `discharge_pressure` PSI = 5.70) and flipped the live dashboard & Prometheus gauge immediately.
-- **Local Docker Compose Stack (`docker/docker-compose.yml`)**: One-command deployment of **MLflow**, **FastAPI + Live Console**, **Redpanda** (Kafka-compatible telemetry broker), **Prometheus**, and **Grafana** (with pre-provisioned `pdm_mlops_dashboard.json`).
+- **Local Docker Compose Stack (`docker/docker-compose.yml`)**: One-command deployment of **MLflow**, **FastAPI + Live Console**, **Redpanda** (Kafka-compatible broker, not yet connected to any code), **Prometheus**, and **Grafana** (with pre-provisioned `pdm_mlops_dashboard.json`).
 
 ---
 
@@ -98,7 +98,7 @@ Before training any ML model, the pipeline scientifically proves **which sensors
 ### Hybrid Sync Flow (Colab GPU ↔ Local MLOps Stack)
 1. Code lives in GitHub (`gajulanagaraju/pump-pdm-mlops`) with CI tests (`.github/workflows/ci.yml`).
 2. Colab Cell 1 clones the repo (using `GH_TOKEN` stored safely in Colab Secrets), verifies CUDA, and installs `requirements-gpu.txt` (with pinned `scikit-learn>=1.10.0,<1.11.0` for binary compatibility).
-3. **Sync Option A (Offline Bundle)**: Colab Cell 8 zips `artifacts/` into `colab_mlops_bundle.zip`; running `.\scripts\sync_colab_bundle.ps1 -BundleZip ...` extracts models/reports locally and hot-reloads FastAPI via `POST /v1/models/reload`.
+3. **Sync Option A (Offline Bundle)**: Colab Cell 11 zips `artifacts/` into `colab_mlops_bundle.zip`; running `.\scripts\sync_colab_bundle.ps1 -BundleZip ...` extracts models/reports locally and hot-reloads FastAPI via `POST /v1/models/reload`.
 4. **Sync Option B (Live Remote MLflow)**: Expose local port `5000` via `cloudflared tunnel --url http://localhost:5000` and set `REMOTE_MLFLOW_URI` in Colab Cell 2 so every GPU trial logs live to your laptop's MLflow UI.
 
 ---
@@ -119,7 +119,7 @@ When real operational exports arrive from Programmed's facilities, **zero core M
    - If real labelled failures $\ge 15$: run `tune_and_train.py` with pump-level rotation + Platt calibration + `persistence_k = 2`.
    - If real labelled failures are sparse ($< 10$): deploy the **Unsupervised `IsolationForest` + GPU `LSTMAutoencoder`** trained strictly on confirmed normal weeks, and use **Operator Alert Acknowledgements (`/v1/alerts/ack`)** to build a human-verified labelled dataset incrementally!
 5. **Deploy in Shadow Mode → Live SCADA Streaming**:
-   - Feed live historian ticks into Redpanda / `POST /v1/ingest/tick` in **Shadow Mode** for 2–4 weeks, monitor weekly false alarms and PSI sensor drift in Grafana, and only wire alerts to maintenance SMS/CMMS work-order creation once false alarms stay $\le 0.1$/pump-week.
+   - Feed live historian ticks into `POST /v1/ingest/tick` (after seeding each pump with `POST /v1/ingest/history`) in **Shadow Mode** for 2–4 weeks, monitor weekly false alarms and PSI sensor drift in Grafana, and only wire alerts to maintenance SMS/CMMS work-order creation once false alarms stay $\le 0.1$/pump-week.
 
 ---
 
@@ -134,4 +134,4 @@ When real operational exports arrive from Programmed's facilities, **zero core M
   2. Unified offline/online rolling-window feature engine verified by automated feature-parity unit tests.
   3. Post-hoc probability calibration solving imbalanced threshold drift across unseen pumps.
   4. Correlation & Granger causality proving exactly which failure modes work on flow-only pumps (`FM-01`, `FM-06`) vs. where vibration retrofits are required (`FM-03`).
-  5. Closed-loop MLOps: live PSI drift detection + SHAP sensor attribution + maintenance playbooks + Google GPU burst training.
+  5. Closed-loop MLOps: live PSI drift detection + sensor attribution + maintenance playbooks + Google GPU burst training.

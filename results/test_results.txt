@@ -1,0 +1,22 @@
+Local run, 2026-12-28, Windows 11, Python 3.12, CPU
+
+tests/test_end_to_end.py::test_data_quality_and_zero_leakage PASSED
+tests/test_end_to_end.py::test_offline_online_feature_parity PASSED
+tests/test_end_to_end.py::test_correlation_establishment PASSED
+tests/test_end_to_end.py::test_training_calibration_attribution_and_drift PASSED
+tests/test_end_to_end.py::test_pytorch_transformer_and_lstm_autoencoder_smoke SKIPPED
+tests/test_end_to_end.py::test_alert_state_machine_persistence PASSED
+tests/test_end_to_end.py::test_fastapi_endpoints_if_compatible PASSED
+SKIPPED [1] tests\test_end_to_end.py:143: PyTorch not installed
+======================== 6 passed, 1 skipped in 40.79s ========================
+tests/test_live_parity.py::test_tests_do_not_write_into_the_project PASSED
+tests/test_live_parity.py::test_live_risk_matches_offline_through_a_fault PASSED
+tests/test_live_parity.py::test_warmup_missing_sensors_and_stopped_pump_are_not_scored PASSED
+tests/test_live_parity.py::test_stored_model_baseline_is_used_without_history PASSED
+tests/test_live_parity.py::test_live_persistence_matches_offline PASSED
+tests/test_live_parity.py::test_replay_shows_the_failure_even_for_long_faults PASSED
+tests/test_skab_loader.py::test_loader_maps_schema_labels_and_events PASSED
+tests/test_skab_loader.py::test_windows_label_anomalies_without_leaking_targets PASSED
+tests/test_skab_loader.py::test_missing_data_explains_how_to_get_it PASSED
+tests/test_skab_loader.py::test_committed_recordings_load PASSED
+============================= 10 passed in 13.56s =============================

@@ -6,7 +6,7 @@
 
 A production-grade, open-source Predictive Maintenance (PdM) & MLOps platform rebuilt from Parinitha Gurram's centrifugal pump failure prediction project (`FM-01` through `FM-08`), designed for a **hybrid workflow**:
 - **Google Colab GPU (T4 / L4 / A100)** for heavy GPU-accelerated training, Optuna hyperparameter/horizon sweeps, and PyTorch temporal deep learning (`TransformerFusionLite`, `LSTMAutoencoder`).
-- **Local Docker Compose MLOps Stack** for experiment tracking (**MLflow**), real-time & batch serving (**FastAPI + WebSockets + Live Dashboard**), streaming telemetry (**Redpanda**), drift detection (**Evidently / Statistical Drift Engine**), and live observability (**Prometheus + Grafana**).
+- **Local Docker Compose MLOps Stack** for experiment tracking (**MLflow**), real-time & batch serving (**FastAPI + WebSockets + Live Dashboard**), simulated live telemetry over HTTP, drift detection (**built-in PSI / KS / Wasserstein checks**), and live observability (**Prometheus + Grafana**).
 
 ---
 
@@ -15,7 +15,7 @@ A production-grade, open-source Predictive Maintenance (PdM) & MLOps platform re
 ```text
 Synthetic / SCADA Telemetry (1-min ticks)
    â”‚
-   â”œâ”€â”€â–º Data Quality Contracts (Pandera-style frozen, gap, range checks)
+   â”œâ”€â”€â–º Data Quality Contracts (custom frozen, gap, range checks)
    â”œâ”€â”€â–º Unified Feature Engine (60m + 6h rolling stats, baseline deltas, physics ratios)
    â”‚
    â”œâ”€â”€â–º [Offline / Google Colab GPU]
@@ -23,15 +23,15 @@ Synthetic / SCADA Telemetry (1-min ticks)
    â”‚       â”œâ”€â”€ Pump-Rotation CV + Optuna HPO + Probability Calibration
    â”‚       â”œâ”€â”€ Models: Calibrated LogReg, RF, XGBoost (CUDA), PyTorch TransformerFusionLite,
    â”‚       â”‚           Unsupervised IsolationForest & LSTM-Autoencoder (Flow-Only ready)
-   â”‚       â””â”€â”€ MLflow Tracking & Model Registry (@champion / @challenger)
+   â”‚       â””â”€â”€ MLflow Experiment Tracking + local champion bundle
    â”‚
    â””â”€â”€â–º [Online / Local Docker Compose]
-           â”œâ”€â”€ Redpanda / Stream Simulator (replays holdout P-01 + optional Drift Injection)
-           â”œâ”€â”€ FastAPI Service (/v1/predict, /v1/explain, /ws/stream, /metrics, Live UI at /)
-           â”œâ”€â”€ SHAP / Sensor Attribution mapped to FM-01..FM-08 Inspection Playbooks
+           â”œâ”€â”€ Stream Simulator over HTTP (replays holdout P-01 + optional Drift Injection)
+           â”œâ”€â”€ FastAPI Service (/v1/ingest/tick, /v1/predict/csv, /ws/stream, /metrics, Live UI at /)
+           â”œâ”€â”€ Sensor Attribution (SHAP if installed) mapped to FM-01..FM-08 Inspection Playbooks
            â”œâ”€â”€ Alert State Machine (NORMAL â†’ WATCH â†’ WARNING â†’ ALERT + k-persistence)
-           â””â”€â”€ Drift Monitor (PSI, KS-Test, Wasserstein, Quality & Alarm-Rate Drift)
-                  â””â”€â”€â–º Prometheus + Grafana Dashboards + Auto-Retrain Webhook
+           â””â”€â”€ Drift Monitor (PSI, KS-Test, Wasserstein, Missing-Data Drift)
+                  â””â”€â”€â–º Prometheus + Grafana Dashboards (retraining is recommended, not automatic)
 ```
 
 ---
@@ -76,10 +76,10 @@ docker compose -f docker/docker-compose.yml up --build -d
 
 Services started:
 - **Live PdM Dashboard & FastAPI API**: `http://localhost:8000` (Swagger docs: `http://localhost:8000/docs`)
-- **MLflow Tracking & Model Registry**: `http://localhost:5000`
+- **MLflow Tracking**: `http://localhost:5000`
 - **Grafana Observability & Drift Dashboards**: `http://localhost:3000` (login: `admin` / `admin`)
 - **Prometheus Metrics**: `http://localhost:9090`
-- **Redpanda Kafka-Compatible Broker**: `localhost:19092`
+- **Redpanda Kafka-Compatible Broker**: `localhost:19092` (runs, but nothing publishes to or reads from it yet)
 
 ---
 

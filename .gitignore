@@ -2,7 +2,11 @@ __pycache__/
 *.py[cod]
 .venv/
 .pytest_cache/
-/data/
+/data/*
+!/data/raw/
+/data/raw/*
+# Third-party recordings, GPL-3.0 (see data/raw/skab/README.md)
+!/data/raw/skab/
 /artifacts/
 *.zip
 *.mp4

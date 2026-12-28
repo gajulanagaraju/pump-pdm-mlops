@@ -85,6 +85,22 @@ def compute_baseline_stats(df_pump: pd.DataFrame, channels: list[str], baseline_
     return stats
 
 
+def compute_pump_baselines(
+    readings: pd.DataFrame,
+    sensor_cols: list[str],
+    baseline_hours: int = config.BASELINE_HOURS,
+) -> dict[str, dict[str, tuple[float, float]]]:
+    """Per-pump healthy baselines, identical to those `make_windows` uses for training."""
+    df, phys_cols = _add_physics_channels(readings)
+    channels = [c for c in sensor_cols if c in df.columns] + phys_cols
+    return {
+        str(pump_id): compute_baseline_stats(
+            grp.sort_values(config.TIMESTAMP_COL).reset_index(drop=True), channels, baseline_hours
+        )
+        for pump_id, grp in df.groupby(config.ASSET_COL, sort=True)
+    }
+
+
 def extract_window_row(
     win_slice: pd.DataFrame,
     long_slice: pd.DataFrame,
@@ -286,7 +302,12 @@ def compute_window_features_from_buffer(
     long_window: int = config.LONG_WINDOW,
     include_physics: bool = True,
 ) -> dict[str, float]:
-    """Online streaming helper: compute exact same feature vector from a rolling pump buffer."""
+    """Online streaming helper: compute exact same feature vector from a rolling pump buffer.
+
+    Pass the pump's stored `baseline_stats`. Without them the baseline is taken from the
+    buffer itself, which only matches training if the buffer starts at the pump's first
+    reading and spans the full baseline period.
+    """
     df = buffer_df.sort_values(config.TIMESTAMP_COL)
     phys_cols: list[str] = []
     if include_physics:

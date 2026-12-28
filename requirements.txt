@@ -23,10 +23,8 @@ requests>=2.31.0
 # Optional / Enhanced (auto-detected with clean fallbacks if omitted locally)
 # shap>=0.45.0
 # statsmodels>=0.14.2
-# evidently>=0.4.30
 # torch>=2.3.0
 # lightgbm>=4.3.0
-# kafka-python-ng>=2.2.2
 
 # Testing
 pytest>=8.2.0

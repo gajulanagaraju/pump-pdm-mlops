@@ -6,7 +6,7 @@ Upgrades Parinitha's train.py with:
   3. Optuna hyperparameter tuning (with graceful local fallback if Optuna isn't installed)
   4. Optional GPU acceleration (`XGBoost CUDA` + PyTorch `TransformerFusionLite`)
   5. Unsupervised normal-only fallback (`IsolationForest` + `LSTMAutoencoder`) for flow-only sites
-  6. MLflow Experiment Tracking + Model Registry + reference baseline export for Drift Detection
+  6. MLflow experiment tracking + local champion bundle + reference baseline export for Drift Detection
 
 CLI:
     python -m src.training.tune_and_train --dataset FM-01_cavitation --horizon 60 --holdout P-01 --n-trials 8
@@ -33,7 +33,12 @@ from sklearn.metrics import (
 )
 
 from src import config
-from src.data.features import get_feature_cols, make_sequences_for_dl, make_windows
+from src.data.features import (
+    compute_pump_baselines,
+    get_feature_cols,
+    make_sequences_for_dl,
+    make_windows,
+)
 from src.data.label import add_label
 from src.data.schemas import load_dataset, load_events, validate_and_flag_quality
 from src.training.evaluate_events import plot_timeline, score_events
@@ -424,7 +429,7 @@ def run_training_pipeline(
     timeline_path = config.REPORTS_DIR / f"{dataset}_{sensor_profile}_h{horizon}_timeline.png"
     plot_timeline(scored_oof, events, f"{dataset}_{sensor_profile}", horizon, timeline_path)
 
-    # Save reference baseline sample for Evidently / Drift Monitor
+    # Save reference baseline sample for the Drift Monitor
     ref_cols = [c for c in quality_report.sensor_cols if c in readings_dev.columns]
     ref_df = readings_dev[ref_cols].dropna()
     if len(ref_df) > 20000:
@@ -458,6 +463,8 @@ def run_training_pipeline(
         "recent": config.RECENT,
         "long_window": config.LONG_WINDOW,
         "baseline_hours": config.BASELINE_HOURS,
+        # Live scoring needs the same per-pump baselines the training features were built with
+        "baseline_stats": compute_pump_baselines(readings, quality_report.sensor_cols),
         "calibration_method": calibration_method,
         "best_xgb_params": best_xgb_params,
         "cv_window_metrics": model_metrics,
@@ -473,7 +480,7 @@ def run_training_pipeline(
     active_path = config.MODELS_DIR / "active_champion.joblib"
     joblib.dump(bundle, active_path)
 
-    manifest = {k: v for k, v in bundle.items() if k not in ("model", "unsupervised_model")}
+    manifest = {k: v for k, v in bundle.items() if k not in ("model", "unsupervised_model", "baseline_stats")}
     manifest["model_path"] = str(model_path)
     manifest["elapsed_sec"] = round(time.time() - t0, 2)
     manifest_path = config.MODELS_DIR / f"{run_id}_manifest.json"

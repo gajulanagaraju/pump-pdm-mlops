@@ -129,7 +129,7 @@
     </div>
 
     <div class="card span-4">
-      <h2>Per-Alert Sensor Attribution (SHAP / Drivers)</h2>
+      <h2>Per-Alert Sensor Attribution</h2>
       <div id="shapBars"><div class="kpi-sub">Waiting for telemetry stream...</div></div>
       <div class="playbook" id="playbookBox">
         <strong>Failure Mode Guidance:</strong> Run <code>python -m src.serving.stream_simulator --pump P-01</code> to stream live telemetry.
@@ -288,6 +288,12 @@
       if (msg.type === "init") {
         renderDrift(msg.drift);
         setReplayUI(msg.replay_running, 0, 0);
+        return;
+      }
+      if (msg.status === "warming_up" || msg.status === "pump_stopped") {
+        document.getElementById("actionStatus").textContent = msg.status === "warming_up"
+          ? `${msg.asset_id}: collecting the first 60 minutes before scoring...`
+          : `${msg.asset_id}: pump stopped, not scoring.`;
         return;
       }
       if (msg.risk_score === undefined) return;

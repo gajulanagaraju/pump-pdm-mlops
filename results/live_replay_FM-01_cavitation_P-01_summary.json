@@ -1,0 +1,92 @@
+[
+  {
+    "sensor_profile": "full",
+    "model": "RF",
+    "gt_event_id": "P-01_EV01",
+    "alerted": false,
+    "alert_lead_min": null,
+    "windows_compared": 18,
+    "max_live_offline_diff": 0.0
+  },
+  {
+    "sensor_profile": "full",
+    "model": "RF",
+    "gt_event_id": "P-01_EV02",
+    "alerted": true,
+    "alert_lead_min": 60.0,
+    "windows_compared": 18,
+    "max_live_offline_diff": 0.0
+  },
+  {
+    "sensor_profile": "full",
+    "model": "RF",
+    "gt_event_id": "P-01_EV03",
+    "alerted": true,
+    "alert_lead_min": 60.0,
+    "windows_compared": 18,
+    "max_live_offline_diff": 0.0
+  },
+  {
+    "sensor_profile": "full",
+    "model": "RF",
+    "gt_event_id": "P-01_EV04",
+    "alerted": true,
+    "alert_lead_min": 30.0,
+    "windows_compared": 18,
+    "max_live_offline_diff": 0.0
+  },
+  {
+    "sensor_profile": "full",
+    "model": "RF",
+    "gt_event_id": "P-01_EV05",
+    "alerted": true,
+    "alert_lead_min": 70.0,
+    "windows_compared": 18,
+    "max_live_offline_diff": 0.0
+  },
+  {
+    "sensor_profile": "site_flow_only",
+    "model": "LogReg",
+    "gt_event_id": "P-01_EV01",
+    "alerted": true,
+    "alert_lead_min": 60.0,
+    "windows_compared": 18,
+    "max_live_offline_diff": 0.0
+  },
+  {
+    "sensor_profile": "site_flow_only",
+    "model": "LogReg",
+    "gt_event_id": "P-01_EV02",
+    "alerted": true,
+    "alert_lead_min": 70.0,
+    "windows_compared": 18,
+    "max_live_offline_diff": 0.0
+  },
+  {
+    "sensor_profile": "site_flow_only",
+    "model": "LogReg",
+    "gt_event_id": "P-01_EV03",
+    "alerted": true,
+    "alert_lead_min": 60.0,
+    "windows_compared": 18,
+    "max_live_offline_diff": 0.0
+  },
+  {
+    "sensor_profile": "site_flow_only",
+    "model": "LogReg",
+    "gt_event_id": "P-01_EV04",
+    "alerted": true,
+    "alert_lead_min": 30.0,
+    "windows_compared": 18,
+    "max_live_offline_diff": 0.0
+  },
+  {
+    "sensor_profile": "site_flow_only",
+    "model": "LogReg",
+    "gt_event_id": "P-01_EV05",
+    "alerted": true,
+    "alert_lead_min": 70.0,
+    "windows_compared": 18,
+    "max_live_offline_diff": 0.0
+  }
+]

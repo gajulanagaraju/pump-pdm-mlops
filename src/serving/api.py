@@ -6,10 +6,11 @@ Endpoints:
   GET  /v1/models           -> Champion model metadata, CV & holdout performance
   POST /v1/predict          -> Batch JSON/CSV prediction with quality validation & attribution
   POST /v1/ingest/tick      -> Real-time 1-min sensor tick ingestion (updates rolling buffer & WS)
+  POST /v1/ingest/history   -> Seed a pump's healthy baseline and rolling buffer from past ticks
   POST /v1/alerts/ack       -> Operator alert acknowledgement
   GET  /v1/drift            -> Latest Drift Monitor status
   GET  /metrics             -> Prometheus metrics endpoint
-  WS   /ws/stream           -> Live WebSocket telemetry + risk + alert state + SHAP stream
+  WS   /ws/stream           -> Live WebSocket telemetry + risk + alert state + sensor attribution
 """
 
 from __future__ import annotations
@@ -31,10 +32,15 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, ge
 from pydantic import BaseModel, Field
 
 from src import config
-from src.data.features import compute_window_features_from_buffer, make_windows
+from src.data.features import (
+    compute_pump_baselines,
+    compute_window_features_from_buffer,
+    make_windows,
+)
 from src.data.schemas import load_dataset, load_events, validate_and_flag_quality
 from src.monitoring.drift_monitor import inject_synthetic_drift, run_drift_check
 from src.serving.explain import compute_sensor_attribution
+from src.serving.replay import plan_replay
 from src.serving.state_machine import AlertStateManager
 
 # ---------------------------------------------------------------------------
@@ -67,6 +73,13 @@ class SensorTick(BaseModel):
     run_status: int = 1
 
 
+class HistoryRequest(BaseModel):
+    """Past ticks for one pump, oldest first, starting from known-healthy operation."""
+
+    asset_id: str
+    ticks: list[SensorTick]
+
+
 class AckRequest(BaseModel):
     asset_id: str
     operator: str = "maintenance_engineer"
@@ -96,6 +109,9 @@ class ServingRuntime:
         self.bundle: dict[str, Any] | None = None
         self.state_manager = AlertStateManager(persistence_k=config.PERSISTENCE_K)
         self.buffers: dict[str, deque[dict]] = {}
+        # Frozen per-pump baselines, plus the early ticks of pumps still building one
+        self.baselines: dict[str, dict[str, tuple[float, float]]] = {}
+        self.baseline_rows: dict[str, list[dict]] = {}
         self.ws_clients: set[WebSocket] = set()
         self.replay_task: asyncio.Task | None = None
         self.replay_active: bool = False
@@ -123,7 +139,10 @@ class ServingRuntime:
             self.bundle = None
             return False
 
-        self.state_manager = AlertStateManager(persistence_k=int(self.bundle.get("persistence_k", 2)))
+        self.state_manager = AlertStateManager(
+            persistence_k=int(self.bundle.get("persistence_k", 2)),
+            step_min=float(self.bundle.get("step", config.STEP)),
+        )
         return True
 
     def load_latest_drift(self) -> None:
@@ -141,7 +160,56 @@ class ServingRuntime:
         for sensor, info in drift_report.get("sensors", {}).items():
             SENSOR_DRIFT_PSI.labels(sensor=sensor).set(float(info.get("psi", 0.0)))
 
-    def score_feature_dict(self, asset_id: str, feat_dict: dict[str, float]) -> dict[str, Any]:
+    def _baseline_cols(self) -> list[str]:
+        extra = self.bundle["sensor_cols"] if self.bundle else []
+        return list(dict.fromkeys([*config.ALL_SENSOR_COLS, *extra]))
+
+    def _to_frame(self, rows: list[dict]) -> pd.DataFrame:
+        df = pd.DataFrame(rows)
+        df[config.TIMESTAMP_COL] = pd.to_datetime(df[config.TIMESTAMP_COL])
+        # Absent sensors arrive as None, which would otherwise leave object columns
+        for col in self._baseline_cols():
+            if col in df.columns:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+        return df
+
+    def _fit_baseline(self, asset_id: str, df: pd.DataFrame) -> dict[str, tuple[float, float]]:
+        hours = int(self.bundle.get("baseline_hours", config.BASELINE_HOURS)) if self.bundle else config.BASELINE_HOURS
+        return compute_pump_baselines(df.assign(**{config.ASSET_COL: asset_id}), self._baseline_cols(), hours)[asset_id]
+
+    def _baseline_len(self) -> int:
+        hours = self.bundle.get("baseline_hours", config.BASELINE_HOURS) if self.bundle else config.BASELINE_HOURS
+        return int(hours) * 60
+
+    def seed_history(self, asset_id: str, rows: list[dict]) -> str:
+        """Restart a pump from past ticks: fit its baseline and refill its rolling buffer."""
+        self.buffers[asset_id] = deque(rows[-(config.LONG_WINDOW + 60):], maxlen=config.LONG_WINDOW + 60)
+        self.baselines.pop(asset_id, None)
+        self.baseline_rows[asset_id] = rows[: self._baseline_len()]
+        self.state_manager.reset(asset_id)
+        return self.resolve_baseline(asset_id)[1]
+
+    def resolve_baseline(self, asset_id: str) -> tuple[dict[str, tuple[float, float]], str]:
+        """Return the pump's baseline and where it came from.
+
+        `history`: first 24 h of this pump's own ticks. `model`: stored with the champion at
+        training time. `provisional`: neither yet, so it uses the ticks seen so far.
+        """
+        if asset_id in self.baselines:
+            return self.baselines[asset_id], "history"
+        rows = self.baseline_rows.get(asset_id, [])
+        if len(rows) >= self._baseline_len():
+            self.baselines[asset_id] = self._fit_baseline(asset_id, self._to_frame(rows))
+            self.baseline_rows.pop(asset_id)
+            return self.baselines[asset_id], "history"
+        stored = (self.bundle or {}).get("baseline_stats", {}).get(asset_id)
+        if stored is not None:
+            return stored, "model"
+        if not rows:
+            return {}, "provisional"
+        return self._fit_baseline(asset_id, self._to_frame(rows)), "provisional"
+
+    def score_feature_dict(self, asset_id: str, feat_dict: dict[str, float], timestamp: str | None = None) -> dict[str, Any]:
         if self.bundle is None:
             raise HTTPException(status_code=503, detail="No trained champion model found. Run tune_and_train first.")
 
@@ -157,7 +225,7 @@ class ServingRuntime:
         if self.bundle.get("unsupervised_model") is not None:
             unsup_score = float(self.bundle["unsupervised_model"].predict_proba(x)[0, 1])
 
-        alert_state = self.state_manager.update(asset_id, risk, threshold)
+        alert_state = self.state_manager.update(asset_id, risk, threshold, timestamp=timestamp)
         explanation = compute_sensor_attribution(self.bundle, feat_dict, top_k=5)
 
         elapsed = time.perf_counter() - t0
@@ -197,21 +265,41 @@ class ServingRuntime:
             self.buffers[asset_id] = deque(maxlen=config.LONG_WINDOW + 60)
 
         self.buffers[asset_id].append(row)
-        buf_df = pd.DataFrame(list(self.buffers[asset_id]))
-        buf_df[config.TIMESTAMP_COL] = pd.to_datetime(buf_df[config.TIMESTAMP_COL])
+        if asset_id not in self.baselines:
+            self.baseline_rows.setdefault(asset_id, []).append(row)
+        baseline_stats, baseline_source = self.resolve_baseline(asset_id)
+        buf_df = self._to_frame(list(self.buffers[asset_id]))
 
         sensor_cols = self.bundle["sensor_cols"]
+        window = int(self.bundle.get("window", config.WINDOW))
+        base = {
+            "asset_id": asset_id,
+            "timestamp": row.get("timestamp", ""),
+            "buffer_size": len(buf_df),
+            "baseline_source": baseline_source,
+            "sensors": {s: row.get(s) for s in sensor_cols},
+        }
+
+        # Training never saw partial windows or mostly-stopped pumps, so don't score them.
+        skip = None
+        if len(buf_df) < window:
+            skip = "warming_up"
+        elif config.RUN_STATUS_COL in buf_df and float(buf_df[config.RUN_STATUS_COL].tail(window).mean()) < 0.2:
+            skip = "pump_stopped"
+        if skip:
+            result = {**base, "status": skip, "alert_state": self.state_manager.get(asset_id).to_dict()}
+            await self.broadcast(result)
+            return result
+
         feats = compute_window_features_from_buffer(
             buf_df,
             sensor_cols=sensor_cols,
-            window=int(self.bundle.get("window", config.WINDOW)),
+            baseline_stats=baseline_stats,
+            window=window,
             recent=int(self.bundle.get("recent", config.RECENT)),
             long_window=int(self.bundle.get("long_window", config.LONG_WINDOW)),
         )
-        result = self.score_feature_dict(asset_id, feats)
-        result["timestamp"] = row.get("timestamp", "")
-        result["buffer_size"] = len(self.buffers[asset_id])
-        result["sensors"] = {s: row.get(s) for s in sensor_cols}
+        result = {**base, "status": "scored", **self.score_feature_dict(asset_id, feats, row.get("timestamp"))}
         await self.broadcast(result)
         return result
 
@@ -231,7 +319,7 @@ runtime = ServingRuntime()
 app = FastAPI(
     title="Pump Predictive Maintenance MLOps API",
     version="2.0.0",
-    description="Production PdM Inference, SHAP Sensor Attribution, Alert State Machine & Drift Telemetry.",
+    description="PdM Inference, Sensor Attribution, Alert State Machine & Drift Telemetry.",
 )
 
 
@@ -289,6 +377,18 @@ async def reload_model():
 async def ingest_tick(tick: SensorTick):
     """Ingest a single 1-minute SCADA sensor reading, update stateful window, and score."""
     return await runtime.process_tick_dict(tick.model_dump())
+
+
+@app.post("/v1/ingest/history")
+async def ingest_history(req: HistoryRequest):
+    """Seed a pump before live scoring. Needs 24 h of healthy ticks for a final baseline."""
+    if runtime.bundle is None and not runtime.load_active_model():
+        raise HTTPException(status_code=503, detail="No champion model loaded.")
+    if not req.ticks:
+        raise HTTPException(status_code=422, detail="No ticks supplied.")
+    rows = [{**t.model_dump(), "asset_id": req.asset_id} for t in req.ticks]
+    source = runtime.seed_history(req.asset_id, rows)
+    return {"asset_id": req.asset_id, "ticks": len(rows), "baseline_source": source}
 
 
 @app.post("/v1/predict/csv")
@@ -402,24 +502,17 @@ async def start_replay(req: ReplayRequest):
     if len(p_df) == 0:
         raise HTTPException(status_code=404, detail=f"Pump '{req.pump_id}' not found in dataset '{dataset}'.")
 
-    # Start ~90 minutes before first failure event so stakeholders see NORMAL -> ALERT cleanly
     events = await asyncio.to_thread(load_events, dataset)
-    start_pos = 0
-    if events is not None and len(events):
-        p_ev = events[(events[config.ASSET_COL].astype(str) == req.pump_id) & (events["gt_outcome"] == "failed")]
-        if len(p_ev):
-            first_start = pd.to_datetime(p_ev.iloc[0]["fault_start"])
-            match = p_df[p_df[config.TIMESTAMP_COL] >= first_start - pd.Timedelta(minutes=90)]
-            if len(match):
-                start_pos = int(match.index[0])
+    start_pos, shows_failure = plan_replay(p_df, events, req.pump_id, req.max_ticks)
 
     replay_df = p_df.iloc[start_pos : start_pos + req.max_ticks].copy()
     if req.inject_drift:
         replay_df = inject_synthetic_drift(replay_df, shift_pct=req.shift_pct)
 
     await runtime.stop_replay()
-    # Reset buffer for clean replay start
-    runtime.buffers[req.pump_id] = deque(maxlen=config.LONG_WINDOW + 60)
+    # Seed from the recording's own past so replayed scores match offline evaluation
+    history = p_df.iloc[:start_pos]
+    runtime.seed_history(req.pump_id, history.to_dict("records"))
 
     delay_sec = max(0.08, 60.0 / max(req.speed, 1.0))
     total_ticks = len(replay_df)
@@ -460,7 +553,13 @@ async def start_replay(req: ReplayRequest):
             )
 
     runtime.replay_task = asyncio.create_task(_replay_worker())
-    return {"started": True, "dataset": dataset, "pump_id": req.pump_id, "total_ticks": total_ticks}
+    return {
+        "started": True,
+        "dataset": dataset,
+        "pump_id": req.pump_id,
+        "total_ticks": total_ticks,
+        "shows_failure": shows_failure,
+    }
 
 
 @app.post("/v1/replay/stop")

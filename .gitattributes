@@ -1,0 +1,2 @@
+# Keep third-party recordings byte-identical to their source
+data/raw/skab/** -text
