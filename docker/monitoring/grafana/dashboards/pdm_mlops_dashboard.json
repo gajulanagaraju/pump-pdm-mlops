@@ -1,0 +1,61 @@
+{
+  "id": null,
+  "uid": "pump-pdm-mlops-overview",
+  "title": "Pump PdM — Live Inference & Sensor Drift MLOps",
+  "tags": ["pdm", "mlops", "drift"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Calibrated Failure Risk Score by Pump",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [{ "expr": "pdm_pump_risk_score", "legendFormat": "{{asset_id}}" }]
+    },
+    {
+      "id": 2,
+      "type": "bargauge",
+      "title": "Per-Sensor Drift (PSI — Red >= 0.20)",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [{ "expr": "pdm_sensor_drift_psi", "legendFormat": "{{sensor}}" }],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 0.4,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 0.1 },
+              { "color": "red", "value": 0.2 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Active Pump ALERTs",
+      "gridPos": { "x": 0, "y": 8, "w": 6, "h": 5 },
+      "targets": [{ "expr": "pdm_active_alerts" }]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Dataset Drift Alert (1 = Retrain)",
+      "gridPos": { "x": 6, "y": 8, "w": 6, "h": 5 },
+      "targets": [{ "expr": "pdm_dataset_drift_detected" }]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Inference Latency p95 (seconds)",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 5 },
+      "targets": [{ "expr": "histogram_quantile(0.95, sum(rate(pdm_inference_latency_seconds_bucket[1m])) by (le))", "legendFormat": "p95 latency" }]
+    }
+  ]
+}

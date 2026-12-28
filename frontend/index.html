@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pump PdM — Production MLOps Operations Console</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #121c30;
+      --border: #1f2e4a;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --ok: #10b981;
+      --watch: #3b82f6;
+      --warn: #f59e0b;
+      --alert: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: Inter, system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; gap: 12px; }
+    h1 { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.85rem; margin-top: 3px; }
+    .badge { padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 0.85rem; letter-spacing: 0.04em; }
+    .badge.NORMAL { background: rgba(16,185,129,0.18); color: var(--ok); border: 1px solid var(--ok); }
+    .badge.WATCH { background: rgba(59,130,246,0.18); color: var(--watch); border: 1px solid var(--watch); }
+    .badge.WARNING { background: rgba(245,158,11,0.18); color: var(--warn); border: 1px solid var(--warn); }
+    .badge.ALERT { background: rgba(239,68,68,0.22); color: var(--alert); border: 1px solid var(--alert); animation: pulse 1.2s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.65; } }
+    .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .span-3 { grid-column: span 3; }
+    .span-4 { grid-column: span 4; }
+    .span-6 { grid-column: span 6; }
+    .span-8 { grid-column: span 8; }
+    .span-12 { grid-column: span 12; }
+    @media (max-width: 960px) { .span-3, .span-4, .span-6, .span-8 { grid-column: span 12; } }
+    .kpi-label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; }
+    .kpi-value { font-size: 1.7rem; font-weight: 700; margin-top: 6px; }
+    .kpi-sub { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+    h2 { font-size: 0.95rem; font-weight: 600; margin-bottom: 12px; color: #cbd5e1; }
+    .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 0.85rem; }
+    .bar-label { width: 135px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .bar-track { flex: 1; height: 10px; background: #1e293b; border-radius: 6px; overflow: hidden; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, #3b82f6, #ef4444); border-radius: 6px; transition: width 0.3s ease; }
+    .bar-val { width: 55px; text-align: right; font-variant-numeric: tabular-nums; }
+    .playbook { background: rgba(59,130,246,0.08); border-left: 3px solid var(--watch); padding: 10px 12px; border-radius: 6px; font-size: 0.84rem; line-height: 1.45; margin-top: 10px; color: #cbd5e1; }
+    .btn { background: #2563eb; color: white; border: none; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.82rem; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+    .btn:hover { background: #1d4ed8; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn.secondary { background: #1e293b; border: 1px solid var(--border); }
+    .btn.secondary:hover { background: #273549; }
+    .btn.success { background: rgba(16,185,129,0.16); color: #34d399; border: 1px solid #10b981; }
+    .btn.success:hover { background: rgba(16,185,129,0.28); }
+    .btn.danger { background: rgba(239,68,68,0.16); color: #f87171; border: 1px solid #ef4444; }
+    .btn.danger:hover { background: rgba(239,68,68,0.28); }
+    .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .toolbar { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; }
+    .toolbar-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .toolbar-label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+    select.ctrl-select { background: #0f172a; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 0.82rem; }
+    .status-toast { font-size: 0.82rem; color: #93c5fd; background: rgba(59,130,246,0.12); border: 1px solid rgba(59,130,246,0.3); padding: 5px 10px; border-radius: 8px; }
+    canvas { max-height: 240px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Centrifugal Pump PdM — Live MLOps Console</h1>
+      <div class="subtitle" id="modelMeta">Loading active Champion model...</div>
+    </div>
+    <div class="controls">
+      <span id="wsStatus" style="font-size:0.8rem;color:#94a3b8;">Connecting WS...</span>
+      <span id="stateBadge" class="badge NORMAL">NORMAL</span>
+      <button class="btn secondary" onclick="ackAlert()">Acknowledge Alert</button>
+      <a class="btn" href="/docs" target="_blank">API Docs</a>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="toolbar-group">
+      <span class="toolbar-label">Live Telemetry Replay</span>
+      <select id="replaySpeed" class="ctrl-select" title="Replay Speed">
+        <option value="120" selected>2 ticks/sec</option>
+        <option value="240">4 ticks/sec</option>
+        <option value="480">8 ticks/sec</option>
+      </select>
+      <button id="btnReplay" class="btn" onclick="toggleReplay()">&#9654; Replay Holdout P-01</button>
+    </div>
+    <div class="toolbar-group">
+      <span class="toolbar-label">Drift Simulation</span>
+      <button id="btnCleanDrift" class="btn success" onclick="runDriftAction(false)">&#10003; Check Clean Drift (P-01)</button>
+      <select id="driftShift" class="ctrl-select" title="Calibration Drift Shift">
+        <option value="0.10">+10% shift</option>
+        <option value="0.18" selected>+18% shift</option>
+        <option value="0.30">+30% shift</option>
+      </select>
+      <button id="btnInjectDrift" class="btn danger" onclick="runDriftAction(true)">&#9888; Inject Calibration Drift</button>
+    </div>
+    <div id="actionStatus" class="status-toast">Ready — click a control to run live</div>
+  </div>
+
+  <div class="grid">
+    <div class="card span-3">
+      <div class="kpi-label">Calibrated Failure Risk</div>
+      <div class="kpi-value" id="kpiRisk">0.000</div>
+      <div class="kpi-sub" id="kpiThr">Threshold: --</div>
+    </div>
+    <div class="card span-3">
+      <div class="kpi-label">Unsupervised Anomaly Score</div>
+      <div class="kpi-value" id="kpiUnsup">0.000</div>
+      <div class="kpi-sub">Normal-only IsolationForest fallback</div>
+    </div>
+    <div class="card span-3">
+      <div class="kpi-label">Inference Latency</div>
+      <div class="kpi-value" id="kpiLatency">-- ms</div>
+      <div class="kpi-sub" id="kpiPump">Active Asset: P-01</div>
+    </div>
+    <div class="card span-3">
+      <div class="kpi-label">Drift Monitor Status</div>
+      <div class="kpi-value" id="kpiDrift">HEALTHY</div>
+      <div class="kpi-sub" id="kpiDriftSub">No active sensor drift</div>
+    </div>
+
+    <div class="card span-8">
+      <h2>Live Calibrated Risk vs. Operational Threshold</h2>
+      <canvas id="riskChart"></canvas>
+    </div>
+
+    <div class="card span-4">
+      <h2>Per-Alert Sensor Attribution (SHAP / Drivers)</h2>
+      <div id="shapBars"><div class="kpi-sub">Waiting for telemetry stream...</div></div>
+      <div class="playbook" id="playbookBox">
+        <strong>Failure Mode Guidance:</strong> Run <code>python -m src.serving.stream_simulator --pump P-01</code> to stream live telemetry.
+      </div>
+    </div>
+
+    <div class="card span-8">
+      <h2>Live Sensor Telemetry (Flow, Vibration, Suction & Discharge Pressure)</h2>
+      <canvas id="sensorChart"></canvas>
+    </div>
+
+    <div class="card span-4">
+      <h2>Data Drift — Per-Sensor PSI Health</h2>
+      <div id="driftBars"><div class="kpi-sub">Loading latest drift report...</div></div>
+    </div>
+  </div>
+
+  <script>
+    const maxPts = 60;
+    const labels = [];
+    const riskData = [];
+    const thrData = [];
+    const flowData = [];
+    const vibData = [];
+    let currentAsset = "P-01";
+    let replayRunning = false;
+
+    const riskChart = new Chart(document.getElementById("riskChart"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          { label: "Calibrated Risk", data: riskData, borderColor: "#38bdf8", tension: 0.25, fill: true, backgroundColor: "rgba(56,189,248,0.12)" },
+          { label: "Alarm Threshold", data: thrData, borderColor: "#ef4444", borderDash: [6, 4], pointRadius: 0 }
+        ]
+      },
+      options: { animation: false, scales: { y: { min: 0, max: 1, grid: { color: "#1f2e4a" } }, x: { grid: { display: false } } } }
+    });
+
+    const sensorChart = new Chart(document.getElementById("sensorChart"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          { label: "Flow", data: flowData, borderColor: "#10b981", yAxisID: "y", tension: 0.2 },
+          { label: "Vibration", data: vibData, borderColor: "#f59e0b", yAxisID: "y1", tension: 0.2 }
+        ]
+      },
+      options: {
+        animation: false,
+        scales: {
+          y: { position: "left", grid: { color: "#1f2e4a" } },
+          y1: { position: "right", grid: { display: false } }
+        }
+      }
+    });
+
+    function renderDrift(drift) {
+      if (!drift || !drift.sensors) return;
+      const detected = !!drift.drift_detected;
+      const el = document.getElementById("kpiDrift");
+      el.textContent = detected ? "DRIFT ALERT" : "HEALTHY";
+      el.style.color = detected ? "#ef4444" : "#10b981";
+      document.getElementById("kpiDriftSub").textContent =
+        `${drift.drifted_sensor_count || 0}/${Object.keys(drift.sensors).length} sensors drifted (max PSI ${(drift.max_psi || 0).toFixed(3)})`;
+
+      const container = document.getElementById("driftBars");
+      container.innerHTML = Object.entries(drift.sensors).slice(0, 7).map(([s, info]) => {
+        const psi = info.psi || 0;
+        const pct = Math.min(100, (psi / 0.35) * 100);
+        const col = psi >= 0.2 ? "#ef4444" : (psi >= 0.1 ? "#f59e0b" : "#10b981");
+        return `<div class="bar-row">
+          <div class="bar-label">${s}</div>
+          <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${col}"></div></div>
+          <div class="bar-val">${psi.toFixed(3)}</div>
+        </div>`;
+      }).join("");
+    }
+
+    function setReplayUI(running, progress, total) {
+      replayRunning = !!running;
+      const btn = document.getElementById("btnReplay");
+      const status = document.getElementById("actionStatus");
+      if (replayRunning) {
+        btn.innerHTML = "&#9632; Stop Replay";
+        btn.className = "btn danger";
+        if (total) status.textContent = `Replaying ${currentAsset}: tick ${progress}/${total}...`;
+      } else {
+        btn.innerHTML = "&#9654; Replay Holdout P-01";
+        btn.className = "btn";
+        if (total && progress >= total) status.textContent = `Replay finished (${total} ticks streamed).`;
+      }
+    }
+
+    async function toggleReplay() {
+      const status = document.getElementById("actionStatus");
+      if (replayRunning) {
+        await fetch("/v1/replay/stop", { method: "POST" });
+        setReplayUI(false, 0, 0);
+        status.textContent = "Replay stopped.";
+        return;
+      }
+      // Clear chart buffers for a crisp fresh replay
+      labels.length = 0; riskData.length = 0; thrData.length = 0; flowData.length = 0; vibData.length = 0;
+      riskChart.update(); sensorChart.update();
+
+      const speed = parseFloat(document.getElementById("replaySpeed").value || "120");
+      status.textContent = "Starting holdout P-01 telemetry replay...";
+      const res = await fetch("/v1/replay/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pump_id: "P-01", speed, max_ticks: 180 })
+      });
+      if (res.ok) {
+        const d = await res.json();
+        setReplayUI(true, 0, d.total_ticks);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        status.textContent = `Replay error: ${err.detail || res.statusText}`;
+      }
+    }
+
+    async function runDriftAction(injectDrift) {
+      const status = document.getElementById("actionStatus");
+      const btnClean = document.getElementById("btnCleanDrift");
+      const btnInject = document.getElementById("btnInjectDrift");
+      btnClean.disabled = true; btnInject.disabled = true;
+      const shiftPct = parseFloat(document.getElementById("driftShift").value || "0.18");
+      status.textContent = injectDrift
+        ? `Injecting +${Math.round(shiftPct * 100)}% calibration drift on P-01...`
+        : "Evaluating clean (non-drifted) holdout P-01 against reference...";
+      try {
+        const res = await fetch("/v1/drift/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pump_id: "P-01", inject_drift: injectDrift, shift_pct: shiftPct })
+        });
+        if (res.ok) {
+          const rep = await res.json();
+          renderDrift(rep);
+          status.textContent = rep.drift_detected
+            ? `DRIFT ALERT: ${rep.drifted_sensor_count}/${rep.total_sensors} sensors drifted (max PSI ${rep.max_psi.toFixed(3)})`
+            : `HEALTHY: ${rep.drifted_sensor_count}/${rep.total_sensors} sensors drifted (max PSI ${rep.max_psi.toFixed(3)})`;
+        } else {
+          const err = await res.json().catch(() => ({}));
+          status.textContent = `Drift check failed: ${err.detail || res.statusText}`;
+        }
+      } finally {
+        btnClean.disabled = false; btnInject.disabled = false;
+      }
+    }
+
+    function updateTick(msg) {
+      if (msg.type === "drift") { renderDrift(msg.drift); return; }
+      if (msg.type === "replay_status") { setReplayUI(msg.running, msg.progress, msg.total); return; }
+      if (msg.type === "init") {
+        renderDrift(msg.drift);
+        setReplayUI(msg.replay_running, 0, 0);
+        return;
+      }
+      if (msg.risk_score === undefined) return;
+
+      currentAsset = msg.asset_id || "P-01";
+      const st = msg.alert_state?.state || "NORMAL";
+      const badge = document.getElementById("stateBadge");
+      badge.textContent = st + (msg.alert_state?.acknowledged ? " (ACK)" : "");
+      badge.className = "badge " + st;
+
+      document.getElementById("kpiRisk").textContent = msg.risk_score.toFixed(3);
+      document.getElementById("kpiThr").textContent = `Threshold: ${msg.threshold.toFixed(3)}`;
+      document.getElementById("kpiUnsup").textContent = (msg.unsupervised_anomaly_score || 0).toFixed(3);
+      document.getElementById("kpiLatency").textContent = `${msg.latency_ms} ms`;
+      document.getElementById("kpiPump").textContent = `Active Asset: ${currentAsset}`;
+
+      const ts = (msg.timestamp || "").slice(11, 16) || new Date().toTimeString().slice(0, 5);
+      labels.push(ts);
+      riskData.push(msg.risk_score);
+      thrData.push(msg.threshold);
+      flowData.push(msg.sensors?.flow ?? null);
+      vibData.push(msg.sensors?.vibration ?? null);
+      if (labels.length > maxPts) { labels.shift(); riskData.shift(); thrData.shift(); flowData.shift(); vibData.shift(); }
+      riskChart.update();
+      sensorChart.update();
+
+      const exp = msg.explanation;
+      if (exp && exp.top_sensors) {
+        document.getElementById("shapBars").innerHTML = exp.top_sensors.map(a => `
+          <div class="bar-row">
+            <div class="bar-label">${a.sensor} (${a.direction})</div>
+            <div class="bar-track"><div class="bar-fill" style="width:${a.contribution_pct}%"></div></div>
+            <div class="bar-val">${a.contribution_pct}%</div>
+          </div>
+        `).join("");
+        const fm = exp.likely_failure_mode;
+        document.getElementById("playbookBox").innerHTML =
+          `<strong>${fm.code} — ${fm.name}</strong> (${fm.impacted_component})<br/>${fm.inspection_playbook}`;
+      }
+    }
+
+    async function loadMeta() {
+      try {
+        const res = await fetch("/v1/models");
+        if (res.ok) {
+          const m = await res.json();
+          document.getElementById("modelMeta").textContent =
+            `Champion: ${m.model_name} | Dataset: ${m.dataset} | Profile: ${m.sensor_profile} | Horizon: ${m.horizon_min}m | Features: ${m.n_features}`;
+        }
+        const dr = await fetch("/v1/drift");
+        if (dr.ok) renderDrift(await dr.json());
+      } catch (e) {}
+    }
+
+    async function ackAlert() {
+      await fetch("/v1/alerts/ack", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ asset_id: currentAsset, operator: "site_technician" })
+      });
+    }
+
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const ws = new WebSocket(`${proto}//${location.host}/ws/stream`);
+    ws.onopen = () => { document.getElementById("wsStatus").textContent = "WS Connected"; document.getElementById("wsStatus").style.color = "#10b981"; };
+    ws.onclose = () => { document.getElementById("wsStatus").textContent = "WS Disconnected"; document.getElementById("wsStatus").style.color = "#ef4444"; };
+    ws.onmessage = (ev) => updateTick(JSON.parse(ev.data));
+    loadMeta();
+  </script>
+</body>
+</html>

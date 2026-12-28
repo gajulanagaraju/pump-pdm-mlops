@@ -1,0 +1,182 @@
+# Centrifugal Pump Failure Mode Catalog
+# Grounded directly in Parinitha's Pump_Failure_Modes_Analysis (2).pdf
+
+failure_modes:
+  FM-01_cavitation:
+    code: FM-01
+    name: Cavitation
+    impacted_component: Impeller (blade inlet)
+    default_horizon_min: 60
+    recommended_horizons: [30, 60, 240, 600]
+    progression_type: medium
+    primary_sensors:
+      - suction_pressure
+      - vibration
+      - flow
+      - discharge_pressure
+      - motor_current
+    sensor_signatures:
+      suction_pressure: decrease
+      vibration: increase
+      flow: fluctuate_decrease
+      discharge_pressure: fluctuate_decrease
+      motor_current: fluctuate
+    inspection_playbook: >-
+      Verify NPSHa, check suction strainer/valves for restriction, verify tank liquid level
+      and fluid temperature, and inspect impeller inlet blades for vapour-bubble erosion.
+
+  FM-02_dry_running:
+    code: FM-02
+    name: Dry Running
+    impacted_component: Mechanical seal; impeller
+    default_horizon_min: 30
+    recommended_horizons: [15, 30, 60, 240]
+    progression_type: acute
+    primary_sensors:
+      - flow
+      - motor_current
+      - suction_pressure
+      - discharge_pressure
+      - seal_temp
+    sensor_signatures:
+      flow: drop_to_zero
+      motor_current: decrease
+      suction_pressure: decrease
+      discharge_pressure: decrease
+      seal_temp: rapid_increase
+    inspection_playbook: >-
+      Immediately verify source tank level, pump priming, and suction line venting.
+      Inspect mechanical seal faces for overheating/dry-run scoring before restart.
+
+  FM-03_bearing_degradation:
+    code: FM-03
+    name: Bearing Degradation
+    impacted_component: Rolling bearings (pump/motor)
+    default_horizon_min: 360
+    recommended_horizons: [60, 360, 1440, 10080]
+    progression_type: slow
+    primary_sensors:
+      - vibration
+      - vibration_axial
+      - bearing_temp
+    sensor_signatures:
+      vibration: increase
+      vibration_axial: increase
+      bearing_temp: increase
+    inspection_playbook: >-
+      Perform acoustic/high-frequency vibration spectrum check, inspect bearing lubrication
+      condition and contamination, and schedule bearing replacement during planned outage.
+
+  FM-04_shaft_misalignment:
+    code: FM-04
+    name: Shaft Misalignment
+    impacted_component: Shaft coupling; pump/motor bearings
+    default_horizon_min: 360
+    recommended_horizons: [60, 360, 1440]
+    progression_type: slow
+    primary_sensors:
+      - vibration
+      - vibration_axial
+      - bearing_temp
+    sensor_signatures:
+      vibration: increase
+      vibration_axial: increase
+      bearing_temp: increase
+    inspection_playbook: >-
+      Check angular/parallel laser shaft alignment, inspect coupling elastomer/bolts,
+      and evaluate pipe strain or baseplate thermal expansion.
+
+  FM-05_rotor_unbalance:
+    code: FM-05
+    name: Rotor / Impeller Unbalance
+    impacted_component: Impeller; shaft; rotor
+    default_horizon_min: 360
+    recommended_horizons: [60, 360, 1440]
+    progression_type: slow
+    primary_sensors:
+      - vibration
+      - bearing_temp
+    sensor_signatures:
+      vibration: increase
+      bearing_temp: increase
+    inspection_playbook: >-
+      Inspect impeller for material build-up, uneven abrasive wear, or missing vane segments;
+      verify dynamic rotor balance.
+
+  FM-06_blockage:
+    code: FM-06
+    name: Blockage
+    impacted_component: Impeller passages; suction/discharge pipework
+    default_horizon_min: 240
+    recommended_horizons: [60, 240, 360, 1440]
+    progression_type: medium_slow
+    primary_sensors:
+      - flow
+      - suction_pressure
+      - discharge_pressure
+      - motor_current
+    sensor_signatures:
+      flow: decrease
+      suction_pressure: decrease
+      discharge_pressure: change
+      motor_current: change
+    inspection_playbook: >-
+      Inspect suction strainer, check valves, and impeller eye for debris/sediment accumulation;
+      flush pipework and verify differential pressure across strainers.
+
+  FM-07_motor_electrical:
+    code: FM-07
+    name: Motor and Electrical Failure
+    impacted_component: Stator winding; rotor bars
+    default_horizon_min: 360
+    recommended_horizons: [60, 360, 1440, 10080]
+    progression_type: slow
+    primary_sensors:
+      - motor_current
+      - current_imbalance
+      - motor_temp
+      - voltage_imbalance
+    sensor_signatures:
+      motor_current: increase
+      current_imbalance: increase
+      motor_temp: increase
+      voltage_imbalance: increase
+    inspection_playbook: >-
+      Measure phase-to-phase voltage/current balance, run insulation resistance (Megger) test
+      on stator windings, and check cooling fan/fins for thermal obstruction.
+
+  FM-08_impeller_wear:
+    code: FM-08
+    name: Impeller Wear
+    impacted_component: Impeller; wear rings
+    default_horizon_min: 1440
+    recommended_horizons: [360, 1440, 4320]
+    progression_type: slow
+    primary_sensors:
+      - discharge_pressure
+      - flow
+      - motor_current
+      - vibration
+    sensor_signatures:
+      discharge_pressure: decrease
+      flow: decrease
+      motor_current: change
+      vibration: slight_increase
+    inspection_playbook: >-
+      Compare pump head-flow curve against OEM baseline; schedule inspection of wear-ring
+      clearances and impeller vane erosion.
+
+# Canonical sensor physical operating bounds for Pandera/Data Quality validation
+sensor_bounds:
+  motor_current: [0.0, 60.0]
+  suction_pressure: [-0.5, 5.0]
+  discharge_pressure: [0.0, 15.0]
+  flow: [0.0, 120.0]
+  vibration: [0.0, 50.0]
+  vibration_axial: [0.0, 50.0]
+  ambient_temp: [-10.0, 65.0]
+  bearing_temp: [0.0, 160.0]
+  seal_temp: [0.0, 180.0]
+  motor_temp: [0.0, 180.0]
+  current_imbalance: [0.0, 50.0]
+  voltage_imbalance: [0.0, 30.0]
