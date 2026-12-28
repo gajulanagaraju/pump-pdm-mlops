@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1920, height=1080, initial-scale=1.0" />
+<title>Pump PdM — Production MLOps Explainer</title>
+<style>
+  :root {
+    --bg0: #060b16;
+    --bg1: #0d172a;
+    --card: rgba(16, 26, 46, 0.92);
+    --border: #1e3357;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --cyan: #38bdf8;
+    --blue: #3b82f6;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --purple: #a78bfa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 1920px; height: 1080px; overflow: hidden;
+    background: radial-gradient(circle at 18% 12%, #112242 0%, var(--bg0) 58%, #04070f 100%);
+    color: var(--text);
+    font-family: "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
+  }
+  /* Subtle engineering grid */
+  .bg-grid {
+    position: absolute; inset: 0; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(56, 189, 248, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56, 189, 248, 0.045) 1px, transparent 1px);
+    background-size: 64px 64px;
+  }
+  /* Top chapter rail */
+  .topbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 66px;
+    padding: 0 56px; display: flex; align-items: center; justify-content: space-between;
+    background: rgba(6, 11, 22, 0.88); border-bottom: 1px solid var(--border); z-index: 20;
+  }
+  .brand { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 20px; letter-spacing: 0.02em; }
+  .brand-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 14px var(--cyan); }
+  .chapters { display: flex; gap: 8px; align-items: center; }
+  .chap-pill {
+    font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px;
+    color: var(--muted); background: rgba(30, 41, 59, 0.5); border: 1px solid transparent;
+  }
+  .chap-pill.active {
+    color: #fff; background: rgba(56, 189, 248, 0.18); border-color: var(--cyan);
+  }
+  .chap-pill.done { color: var(--green); border-color: rgba(16, 185, 129, 0.35); }
+
+  /* Progress bar at bottom */
+  .progress-track { position: absolute; bottom: 0; left: 0; right: 0; height: 6px; background: #0f172a; z-index: 30; }
+  .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), var(--green)); }
+
+  /* Scene container */
+  .scene {
+    position: absolute; top: 66px; left: 0; right: 0; bottom: 6px;
+    padding: 40px 64px 36px; display: none; flex-direction: column; justify-content: space-between;
+  }
+  .scene.active { display: flex; }
+
+  .scene-tag {
+    display: inline-block; font-size: 14px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.12em; color: var(--cyan); margin-bottom: 10px;
+  }
+  .scene-title { font-size: 46px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.12; }
+  .scene-sub { font-size: 21px; color: var(--muted); margin-top: 10px; max-width: 1500px; line-height: 1.4; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    padding: 24px 28px; box-shadow: 0 18px 42px rgba(0, 0, 0, 0.35);
+  }
+  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
+  .kpi-num { font-size: 52px; font-weight: 800; letter-spacing: -0.03em; margin-top: 6px; }
+  .kpi-label { font-size: 15px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 700; }
+  .kpi-foot { font-size: 15px; color: #cbd5e1; margin-top: 6px; }
+
+  .anim { opacity: 0; transform: translateY(22px); }
+
+  /* Architecture blocks */
+  .arch-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 14px; }
+  .arch-block {
+    background: var(--card); border: 1.5px solid var(--border); border-radius: 16px; padding: 24px;
+    position: relative;
+  }
+  .arch-block.lit {
+    border-color: var(--cyan); box-shadow: 0 0 32px rgba(56, 189, 248, 0.28);
+    background: rgba(18, 35, 64, 0.96);
+  }
+  .block-num {
+    display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+    border-radius: 10px; font-weight: 800; font-size: 17px; background: rgba(56, 189, 248, 0.18);
+    color: var(--cyan); border: 1px solid var(--cyan); margin-bottom: 12px;
+  }
+  .arch-block h3 { font-size: 22px; margin-bottom: 8px; }
+  .arch-block p { font-size: 16px; color: #cbd5e1; line-height: 1.45; }
+  .pill-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip {
+    font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 8px;
+    background: rgba(30, 41, 59, 0.9); color: #93c5fd; border: 1px solid #29436b;
+  }
+  .chip.gpu { background: rgba(16, 185, 129, 0.16); color: #34d399; border-color: #10b981; }
+  .chip.warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border-color: #f59e0b; }
+  .chip.red { background: rgba(239, 68, 68, 0.18); color: #f87171; border-color: #ef4444; }
+
+  /* Two-column layouts */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: stretch; }
+  .three-col { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; align-items: stretch; }
+  .fm-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .fm-card { background: rgba(15, 23, 42, 0.85); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+  .fm-code { font-size: 13px; font-weight: 800; color: var(--cyan); }
+  .fm-name { font-size: 17px; font-weight: 700; margin: 4px 0; }
+  .fm-desc { font-size: 13.5px; color: var(--muted); line-height: 1.35; }
+
+  .img-frame {
+    background: #0a1020; border: 1.5px solid var(--border); border-radius: 14px;
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .img-frame.highlight { border-color: var(--cyan); box-shadow: 0 0 28px rgba(56, 189, 248, 0.25); }
+  .img-cap {
+    padding: 10px 16px; background: rgba(15, 23, 42, 0.95); border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center; font-size: 15px; font-weight: 700;
+  }
+  .img-body { flex: 1; display: flex; align-items: center; justify-content: center; padding: 10px; overflow: hidden; }
+  .img-body img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+
+  .step-ladder { display: grid; grid-template-columns: repeat(5, 1fr); gap: 18px; }
+  .step-card {
+    background: var(--card); border: 1.5px solid var(--border); border-radius: 14px; padding: 22px;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .step-card.lit { border-color: var(--green); box-shadow: 0 0 26px rgba(16, 185, 129, 0.24); }
+  .step-big { font-size: 38px; font-weight: 800; color: var(--green); margin-bottom: 10px; }
+  .step-card h3 { font-size: 20px; margin-bottom: 10px; }
+  .step-card p { font-size: 15.5px; color: #cbd5e1; line-height: 1.45; }
+
+  .state-flow { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+  .st-pill { padding: 8px 18px; border-radius: 999px; font-weight: 800; font-size: 15px; border: 1.5px solid; }
+  .st-normal { color: var(--green); border-color: var(--green); background: rgba(16,185,129,0.14); }
+  .st-watch { color: var(--cyan); border-color: var(--cyan); background: rgba(56,189,248,0.14); }
+  .st-warn { color: var(--amber); border-color: var(--amber); background: rgba(245,158,11,0.14); }
+  .st-alert { color: var(--red); border-color: var(--red); background: rgba(239,68,68,0.2); }
+
+  .footer-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 15px; color: var(--muted); padding-top: 10px; border-top: 1px solid rgba(30,51,87,0.65);
+  }
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+
+<div class="topbar">
+  <div class="brand"><span class="brand-dot"></span> Centrifugal Pump Predictive Maintenance &amp; MLOps</div>
+  <div class="chapters" id="chapterRail">
+    <span class="chap-pill" data-idx="0">1. Overview</span>
+    <span class="chap-pill" data-idx="1">2. Architecture</span>
+    <span class="chap-pill" data-idx="2">3. Synthetic &amp; Features</span>
+    <span class="chap-pill" data-idx="3">4. Correlation</span>
+    <span class="chap-pill" data-idx="4">5. Google GPU</span>
+    <span class="chap-pill" data-idx="5">6. Live MLOps &amp; Drift</span>
+    <span class="chap-pill" data-idx="6">7. Real SCADA Data</span>
+    <span class="chap-pill" data-idx="7">8. Handover</span>
+  </div>
+</div>
+
+<!-- ==================== SCENE 1: OVERVIEW ==================== -->
+<section class="scene" id="scene1">
+  <div>
+    <div class="scene-tag anim" data-t="0.02">Production AI Engineering &amp; MLOps Deep Dive</div>
+    <h1 class="scene-title anim" data-t="0.06">Centrifugal Pump Predictive Maintenance<br/><span style="color:var(--cyan)">From Capstone Prototype to Closed-Loop MLOps</span></h1>
+    <p class="scene-sub anim" data-t="0.14">Solving real industrial deployment failure modes—data leakage, uncalibrated alarm storms, training-serving skew, sensor drift, and black-box alerts—using 100% open-source tooling + Google Colab GPUs.</p>
+  </div>
+
+  <div class="kpi-row">
+    <div class="card anim" data-t="0.24">
+      <div class="kpi-label">Failures Caught (CV + Holdout)</div>
+      <div class="kpi-num" style="color:var(--green)">100%</div>
+      <div class="kpi-foot">33/33 CV &amp; 5/5 Unseen Holdout P-01</div>
+    </div>
+    <div class="card anim" data-t="0.34">
+      <div class="kpi-label">Avg Early Warning Lead Time</div>
+      <div class="kpi-num" style="color:var(--cyan)">64.0m</div>
+      <div class="kpi-foot">87.9% warned &ge; 30 minutes ahead</div>
+    </div>
+    <div class="card anim" data-t="0.44">
+      <div class="kpi-label">False Alarms / Pump / Week</div>
+      <div class="kpi-num" style="color:var(--amber)">0.039</div>
+      <div class="kpi-foot">~1 every 6 months (0.0 on Holdout P-01)</div>
+    </div>
+    <div class="card anim" data-t="0.54">
+      <div class="kpi-label">Site Flow-Only Holdout F1</div>
+      <div class="kpi-num" style="color:var(--purple)">1.000</div>
+      <div class="kpi-foot">Works on 3-sensor real SCADA profiles</div>
+    </div>
+  </div>
+
+  <div class="two-col">
+    <div class="card anim" data-t="0.65" style="border-left:4px solid var(--red)">
+      <h3 style="font-size:21px;color:#fca5a5;margin-bottom:8px">Why Lab Prototypes Fail in Production</h3>
+      <p style="font-size:17px;color:#cbd5e1;line-height:1.5">Overlapping sliding windows leak across train/test splits · Imbalanced weights distort probabilities · Different feature code in batch vs. streaming · Silent sensor drift causes alarm storms · Crews ignore black-box risk scores.</p>
+    </div>
+    <div class="card anim" data-t="0.76" style="border-left:4px solid var(--green)">
+      <h3 style="font-size:21px;color:#6ee7b7;margin-bottom:8px">What This Production Platform Delivers</h3>
+      <p style="font-size:17px;color:#cbd5e1;line-height:1.5">Strict pump-rotation CV + untouched Holdout P-01 · Platt/Isotonic calibration + k=2 persistence · Shared feature engine · SHAP attribution mapped to FM-01..FM-08 inspection playbooks · Live PSI drift alerts &amp; Google GPU burst training.</p>
+    </div>
+  </div>
+  <div class="footer-bar"><span>github.com/gajulanagaraju/pump-pdm-mlops</span><span>Verified on Google Colab GPU + Local MLOps Stack</span></div>
+</section>
+
+<!-- ==================== SCENE 2: ARCHITECTURE ==================== -->
+<section class="scene" id="scene2">
+  <div>
+    <div class="scene-tag anim" data-t="0.02">End-to-End System Design</div>
+    <h1 class="scene-title anim" data-t="0.06">Six Modular Production Architecture Blocks</h1>
+    <p class="scene-sub anim" data-t="0.10">Every stage is containerized, tested in GitHub Actions CI, and cleanly separated between Google GPU training bursts and lightweight local MLOps serving.</p>
+  </div>
+
+  <div class="arch-grid">
+    <div class="arch-block anim" data-t="0.14" data-lit="0.14,0.30">
+      <div class="block-num">1</div>
+      <h3>Telemetry &amp; Synthetic Generator</h3>
+      <p>Ingests 1-minute SCADA historian ticks or generates physics-based 10-pump × 60-day Parquet telemetry across FM-01..FM-08 with dropouts, stops, and frozen glitches.</p>
+      <div class="pill-list"><span class="chip">Parquet</span><span class="chip">Redpanda</span><span class="chip">SCADA / CMMS</span></div>
+    </div>
+    <div class="arch-block anim" data-t="0.26" data-lit="0.26,0.44">
+      <div class="block-num">2</div>
+      <h3>Quality Contracts &amp; Unified Features</h3>
+      <p>Enforces physical bounds, frozen-sensor flags, and sampling gap checks. Computes 132 sliding-window &amp; physics features with verified offline/online parity.</p>
+      <div class="pill-list"><span class="chip">schemas.py</span><span class="chip">features.py</span><span class="chip">Zero Skew</span></div>
+    </div>
+    <div class="arch-block anim" data-t="0.40" data-lit="0.40,0.58">
+      <div class="block-num">3</div>
+      <h3>Correlation &amp; Causality Engine</h3>
+      <p>Quantifies Normal→Fault Spearman shifts, lagged cross-correlation lead times, Granger causality p-values, VIF, and flow-only site feasibility before training.</p>
+      <div class="pill-list"><span class="chip">Lagged CCF</span><span class="chip">Granger F-Test</span><span class="chip">Mutual Info</span></div>
+    </div>
+    <div class="arch-block anim" data-t="0.54" data-lit="0.54,0.72">
+      <div class="block-num">4</div>
+      <h3>Google Colab GPU Training &amp; Tuning</h3>
+      <p>Runs pump-rotation CV, Optuna HPO, Platt calibration, CUDA XGBoost, PyTorch TransformerFusionLite, and normal-only LSTM Autoencoders on T4/L4 GPUs.</p>
+      <div class="pill-list"><span class="chip gpu">NVIDIA T4 / L4</span><span class="chip gpu">Optuna</span><span class="chip gpu">PyTorch AMP</span></div>
+    </div>
+    <div class="arch-block anim" data-t="0.68" data-lit="0.68,0.86">
+      <div class="block-num">5</div>
+      <h3>FastAPI Serving &amp; SHAP Playbooks</h3>
+      <p>Real-time &lt;10ms inference, WebSocket dashboard, 4-state persistence alert machine, operator acknowledgement, and SHAP sensor drivers mapped to crew actions.</p>
+      <div class="pill-list"><span class="chip">FastAPI + WS</span><span class="chip">SHAP Drivers</span><span class="chip">FM Playbooks</span></div>
+    </div>
+    <div class="arch-block anim" data-t="0.80" data-lit="0.80,1.00">
+      <div class="block-num">6</div>
+      <h3>MLOps Tracking, Drift &amp; Retraining</h3>
+      <p>MLflow logs every run and Champion artifact. Statistical Drift Monitor tracks PSI, KS-test &amp; Wasserstein into Prometheus &amp; Grafana to trigger retraining.</p>
+      <div class="pill-list"><span class="chip warn">MLflow</span><span class="chip red">PSI Drift</span><span class="chip">Prometheus + Grafana</span></div>
+    </div>
+  </div>
+  <div class="footer-bar"><span>Block 1→6 Closed-Loop Architecture</span><span>100% Open-Source Stack · Zero Vendor Lock-In</span></div>
+</section>
+
+<!-- ==================== SCENE 3: SYNTHETIC & FEATURES ==================== -->
+<section class="scene" id="scene3">
+  <div>
+    <div class="scene-tag anim" data-t="0.02">Block 1 &amp; Block 2 Deep Dive</div>
+    <h1 class="scene-title anim" data-t="0.06">Physics-Informed Synthetic Fleet &amp; 132 Unified Features</h1>
+    <p class="scene-sub anim" data-t="0.10">Simulating realistic long-horizon centrifugal pump degradation (10 pumps × 60 days = 864,000 rows/mode) plus operational messiness.</p>
+  </div>
+
+  <div class="fm-grid anim" data-t="0.16">
+    <div class="fm-card"><div class="fm-code">FM-01</div><div class="fm-name">Cavitation</div><div class="fm-desc">Suction pressure drops, broadband vibration surges, impeller erosion</div></div>
+    <div class="fm-card"><div class="fm-code">FM-02</div><div class="fm-name">Dry Running</div><div class="fm-desc">Flow drops to zero, rapid mechanical seal temperature spike</div></div>
+    <div class="fm-card"><div class="fm-code">FM-03</div><div class="fm-name">Bearing Degradation</div><div class="fm-desc">Slow radial &amp; axial vibration + bearing temperature climb</div></div>
+    <div class="fm-card"><div class="fm-code">FM-04</div><div class="fm-name">Shaft Misalignment</div><div class="fm-desc">Cyclic coupling forces raising axial vibration &amp; bearing load</div></div>
+    <div class="fm-card"><div class="fm-code">FM-05</div><div class="fm-name">Rotor Unbalance</div><div class="fm-desc">1× centrifugal mass imbalance driving sustained vibration</div></div>
+    <div class="fm-card"><div class="fm-code">FM-06</div><div class="fm-name">Blockage</div><div class="fm-desc">Flow &amp; suction drop while discharge head &amp; current shift</div></div>
+    <div class="fm-card"><div class="fm-code">FM-07</div><div class="fm-name">Motor / Electrical</div><div class="fm-desc">Stator winding thermal rise &amp; abnormal motor current draw</div></div>
+    <div class="fm-card"><div class="fm-code">FM-08</div><div class="fm-name">Impeller Wear</div><div class="fm-desc">Gradual wear-ring clearance loss &amp; hydraulic head decay</div></div>
+  </div>
+
+  <div class="two-col">
+    <div class="card anim" data-t="0.46">
+      <h3 style="font-size:22px;color:var(--cyan);margin-bottom:10px">Realistic Field Messiness Built In</h3>
+      <p style="font-size:17px;color:#cbd5e1;line-height:1.55">
+        &bull; Unique per-pump healthy baseline offsets across P-01..P-10<br/>
+        &bull; Diurnal ambient temperature waves &amp; planned pump stops (<code>run_status=0</code>)<br/>
+        &bull; Random NaN dropouts (0.2%) &amp; 20-min frozen-sensor flatlines<br/>
+        &bull; 15% <strong>prevented faults</strong> automatically masked (<code>exclude=1</code>) to prevent noisy labels
+      </p>
+    </div>
+    <div class="card anim" data-t="0.64">
+      <h3 style="font-size:22px;color:var(--green);margin-bottom:10px">Unified Feature Engine (Zero Training-Serving Skew)</h3>
+      <p style="font-size:17px;color:#cbd5e1;line-height:1.55">
+        &bull; <strong>60-min sliding window</strong> (10m step): mean, std, min, max, q90, OLS slope<br/>
+        &bull; <strong>Multi-scale context</strong>: 15-min acceleration, 6-hour trend, 24-hour causal <code>base_z</code><br/>
+        &bull; <strong>Physics ratios</strong>: <code>head_delta</code>, <code>hyd_eff_proxy</code>, <code>flow_per_amp</code>, <code>bearing_temp_rise</code><br/>
+        &bull; <strong>Hard Leakage Guard</strong>: <code>get_feature_cols()</code> blocks any <code>gt_*</code> or target column
+      </p>
+    </div>
+  </div>
+  <div class="footer-bar"><span>src/data/synthetic_generator.py · schemas.py · features.py</span><span>Verified Offline == Online Parity in pytest</span></div>
+</section>
+
+<!-- ==================== SCENE 4: CORRELATION RESULTS ==================== -->
+<section class="scene" id="scene4">
+  <div>
+    <div class="scene-tag anim" data-t="0.02">Block 3 — Real Colab GPU Correlation Results</div>
+    <h1 class="scene-title anim" data-t="0.06">Establishing Sensor Correlations, Lead Times &amp; Site ROI</h1>
+    <p class="scene-sub anim" data-t="0.09">Quantifying Normal→Fault coupling shifts, Granger causality, and whether Programmed's flow-only SCADA pumps can detect each failure mode.</p>
+  </div>
+
+  <div class="three-col" style="height:560px">
+    <div class="img-frame anim" data-t="0.14" data-lit="0.14,0.44">
+      <div class="img-cap"><span>FM-01 Cavitation</span><span class="chip gpu">Flow-Only: 24.5% (FEASIBLE)</span></div>
+      <div class="img-body"><img src="assets/fm01_corr.png" alt="FM-01 Correlation" /></div>
+      <div style="padding:12px 16px;font-size:15px;color:#cbd5e1;border-top:1px solid var(--border)">
+        <strong>vibration +0.794</strong> &amp; <strong>suction -0.609</strong> (120m lead, Granger p=0).<br/>
+        Regime shift: suction↔discharge jumps <strong>-0.19 → +0.71</strong> (0.893).
+      </div>
+    </div>
+
+    <div class="img-frame anim" data-t="0.38" data-lit="0.38,0.68">
+      <div class="img-cap"><span>FM-06 Blockage</span><span class="chip gpu">Flow-Only: 57.4% (HIGH)</span></div>
+      <div class="img-body"><img src="assets/fm06_corr.png" alt="FM-06 Correlation" /></div>
+      <div style="padding:12px 16px;font-size:15px;color:#cbd5e1;border-top:1px solid var(--border)">
+        <strong>suction -0.620</strong>, <strong>discharge +0.565</strong>, <strong>flow -0.452</strong> (120m lead).<br/>
+        Strong hydraulic signature—ready for immediate flow-only rollout!
+      </div>
+    </div>
+
+    <div class="img-frame anim" data-t="0.62" data-lit="0.62,1.00">
+      <div class="img-cap"><span>FM-03 Bearing Degradation</span><span class="chip red">Flow-Only: 3.6% (RETROFIT)</span></div>
+      <div class="img-body"><img src="assets/fm03_corr.png" alt="FM-03 Correlation" /></div>
+      <div style="padding:12px 16px;font-size:15px;color:#cbd5e1;border-top:1px solid var(--border)">
+        <strong>vib_axial +0.893</strong>, <strong>vibration +0.892</strong>, <strong>bearing_temp +0.739</strong>.<br/>
+        Proves clip-on vibration/temp sensors are essential for bearing faults.
+      </div>
+    </div>
+  </div>
+  <div class="footer-bar"><span>Real outputs from src/analysis/correlation.py</span><span>Actionable Sensor Retrofit Guidance for Stakeholders</span></div>
+</section>
+
+<!-- ==================== SCENE 5: GOOGLE GPU VS LOCAL + HOLDOUT TIMELINES ==================== -->
+<section class="scene" id="scene5">
+  <div>
+    <div class="scene-tag anim" data-t="0.02">Block 4 — Hybrid Compute &amp; Unseen Holdout Validation</div>
+    <h1 class="scene-title anim" data-t="0.06">Where Google GPUs Run vs. Local MLOps Stack</h1>
+    <p class="scene-sub anim" data-t="0.09">Burst heavy tuning &amp; deep learning to Google Colab NVIDIA T4/L4 GPUs at near-zero cost, then hot-sync calibrated Champions locally.</p>
+  </div>
+
+  <div class="two-col">
+    <div class="card anim" data-t="0.14" style="border-top:4px solid var(--green)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <h3 style="font-size:23px;color:var(--green)">Google Colab GPU (T4 / L4 / A100)</h3>
+        <span class="chip gpu">5× – 60× Faster</span>
+      </div>
+      <p style="font-size:16.5px;color:#cbd5e1;line-height:1.55">
+        &bull; <strong>Optuna HPO Sweeps</strong>: 25–100 trials across horizons &amp; sensor profiles<br/>
+        &bull; <strong>XGBoost CUDA</strong>: <code>tree_method="hist", device="cuda"</code> (F1 0.846)<br/>
+        &bull; <strong>PyTorch TransformerFusionLite</strong>: FP16/BF16 AMP sequence model<br/>
+        &bull; <strong>PyTorch LSTM-Autoencoder</strong>: Unsupervised normal-only flow fallback<br/>
+        &bull; Syncs via <code>colab_mlops_bundle.zip</code> or live Cloudflare Tunnel to MLflow
+      </p>
+    </div>
+    <div class="card anim" data-t="0.28" style="border-top:4px solid var(--cyan)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+        <h3 style="font-size:23px;color:var(--cyan)">Local Docker Compose / .venv (CPU)</h3>
+        <span class="chip">$0 Idle Cloud Cost</span>
+      </div>
+      <p style="font-size:16.5px;color:#cbd5e1;line-height:1.55">
+        &bull; <strong>FastAPI + Live Console (:8000)</strong>: &lt;10ms inference + SHAP playbooks<br/>
+        &bull; <strong>MLflow Tracking &amp; Registry (:5000)</strong>: Versioned Champion artifacts<br/>
+        &bull; <strong>Redpanda (:19092)</strong>: Lightweight Kafka-compatible telemetry stream<br/>
+        &bull; <strong>Drift Monitor + Prometheus (:9090) + Grafana (:3000)</strong><br/>
+        &bull; Pinned <code>scikit-learn 1.10.x</code> guarantees seamless Colab ↔ Local sync
+      </p>
+    </div>
+  </div>
+
+  <div class="two-col" style="height:360px">
+    <div class="img-frame anim" data-t="0.50" data-lit="0.50,0.78">
+      <div class="img-cap"><span>Holdout P-01 — Full 9-Sensor Champion (RF)</span><span class="chip gpu">5/5 Caught · 46m Avg Lead · 0 FA</span></div>
+      <div class="img-body"><img src="assets/fm01_full_timeline.png" alt="Full Holdout Timeline" /></div>
+    </div>
+    <div class="img-frame anim" data-t="0.68" data-lit="0.68,1.00">
+      <div class="img-cap"><span>Holdout P-01 — Site Flow-Only Champion (3 Sensors!)</span><span class="chip gpu">5/5 Caught · 60m Avg Lead · 0 FA</span></div>
+      <div class="img-body"><img src="assets/fm01_flow_timeline.png" alt="Flow-Only Holdout Timeline" /></div>
+    </div>
+  </div>
+  <div class="footer-bar"><span>Actual Colab GPU runs on strictly untouched holdout pump P-01</span><span>Platt Calibration Brier Score: 0.0005</span></div>
+</section>
+
+<!-- ==================== SCENE 6: LIVE DASHBOARD & DRIFT ==================== -->
+<section class="scene" id="scene6">
+  <div>
+    <div class="scene-tag anim" data-t="0.02">Block 5 &amp; Block 6 — Live Screenshots in Action</div>
+    <h1 class="scene-title anim" data-t="0.06">Live Operations Console, SHAP Drivers &amp; PSI Drift Alerts</h1>
+    <div class="state-flow anim" data-t="0.12">
+      <span class="st-pill st-normal">NORMAL</span><span style="color:var(--muted)">&rarr;</span>
+      <span class="st-pill st-watch">WATCH</span><span style="color:var(--muted)">&rarr;</span>
+      <span class="st-pill st-warn">WARNING</span><span style="color:var(--muted)">&rarr;</span>
+      <span class="st-pill st-alert">ALERT (k=2 Persistence + Crew Playbook)</span>
+    </div>
+  </div>
+
+  <div class="two-col" style="height:560px">
+    <div class="img-frame anim" data-t="0.20" data-lit="0.20,0.58">
+      <div class="img-cap"><span>Live FastAPI + WebSocket MLOps Console (localhost:8000)</span><span class="chip gpu">WS Connected</span></div>
+      <div class="img-body"><img src="assets/dashboard_live.png" alt="Live Dashboard Screenshot" /></div>
+      <div style="padding:10px 16px;font-size:15px;color:#cbd5e1;border-top:1px solid var(--border)">
+        One-click UI buttons: <strong>Replay Holdout P-01</strong>, <strong>Check Clean Drift</strong>, <strong>Inject Calibration Drift</strong>, &amp; <strong>Acknowledge Alert</strong>.
+      </div>
+    </div>
+
+    <div class="img-frame anim" data-t="0.52" data-lit="0.52,1.00">
+      <div class="img-cap"><span>Automated Drift Report (+18% Calibration Shift Injected)</span><span class="chip red">RETRAIN RECOMMENDED</span></div>
+      <div class="img-body"><img src="assets/drift_report_live.png" alt="Drift Report Screenshot" /></div>
+      <div style="padding:10px 16px;font-size:15px;color:#cbd5e1;border-top:1px solid var(--border)">
+        Tracks <strong>PSI, KS-Test, Wasserstein &amp; Missingness</strong> per sensor. Exports live gauges to <strong>Prometheus &amp; Grafana</strong>.
+      </div>
+    </div>
+  </div>
+  <div class="footer-bar"><span>src/serving/api.py · explain.py · state_machine.py · drift_monitor.py</span><span>Closed-Loop Drift Detection &rarr; Retraining Policy</span></div>
+</section>
+
+<!-- ==================== SCENE 7: CONNECTING REAL DATA ==================== -->
+<section class="scene" id="scene7">
+  <div>
+    <div class="scene-tag anim" data-t="0.02">Production Deployment Path</div>
+    <h1 class="scene-title anim" data-t="0.06">Connecting Real Programmed SCADA &amp; CMMS Data</h1>
+    <p class="scene-sub anim" data-t="0.09">Zero core ML or API code needs to be rewritten when plant historian exports arrive—just plug into the 5-step onboarding path:</p>
+  </div>
+
+  <div class="step-ladder" style="height:490px">
+    <div class="step-card anim" data-t="0.14" data-lit="0.14,0.32">
+      <div>
+        <div class="step-big">01</div>
+        <h3>Map SCADA Tags</h3>
+        <p>Export 6+ months of 1-min historian readings (<code>timestamp</code>, <code>asset_id</code>, <code>run_status</code>, sensors) and select <code>--sensor-profile site_flow_only</code>.</p>
+      </div>
+      <span class="chip">configs/fm_catalog.yaml</span>
+    </div>
+    <div class="step-card anim" data-t="0.30" data-lit="0.30,0.48">
+      <div>
+        <div class="step-big">02</div>
+        <h3>Build Alarm Labels</h3>
+        <p>Join <strong>Red Critical SCADA Alarms</strong> + unplanned stops with CMMS call-outs. Mark early interventions as <code>prevented</code> (<code>exclude=1</code>).</p>
+      </div>
+      <span class="chip">src/data/label.py</span>
+    </div>
+    <div class="step-card anim" data-t="0.46" data-lit="0.46,0.64">
+      <div>
+        <div class="step-big">03</div>
+        <h3>Correlation Audit</h3>
+        <p>Run <code>correlation.py</code> &amp; data-quality checks first to verify real lead times, frozen sensors, and which failure modes have sufficient signal.</p>
+      </div>
+      <span class="chip">src/analysis/correlation.py</span>
+    </div>
+    <div class="step-card anim" data-t="0.62" data-lit="0.62,0.82">
+      <div>
+        <div class="step-big">04</div>
+        <h3>Supervised or Unsupervised</h3>
+        <p>If &ge;15 real failures: run calibrated pump-rotation CV. If sparse labels: deploy normal-only <strong>IsolationForest + LSTM-AE</strong> with operator <code>/ack</code> feedback.</p>
+      </div>
+      <span class="chip gpu">Zero-Label Fallback</span>
+    </div>
+    <div class="step-card anim" data-t="0.78" data-lit="0.78,1.00">
+      <div>
+        <div class="step-big">05</div>
+        <h3>Shadow Mode Live</h3>
+        <p>Stream live SCADA ticks into FastAPI/Redpanda for 2–4 weeks, monitor PSI drift &amp; false alarms (&le;0.1/pump-wk), then enable CMMS dispatch.</p>
+      </div>
+      <span class="chip warn">Safe Rollout Gate</span>
+    </div>
+  </div>
+  <div class="footer-bar"><span>Zero-Rewrite Onboarding for Programmed Facilities</span><span>Handles Flow-Only &amp; Unlabelled Real Equipment</span></div>
+</section>
+
+<!-- ==================== SCENE 8: CLOSING ==================== -->
+<section class="scene" id="scene8">
+  <div style="margin:auto 0;text-align:center">
+    <div class="scene-tag anim" data-t="0.04">Ready for Internship Handover &amp; Stakeholder Demo</div>
+    <h1 class="scene-title anim" data-t="0.12" style="font-size:56px">Production-Grade Predictive Maintenance<br/><span style="color:var(--green)">Built, Verified &amp; Shareable Today</span></h1>
+    <p class="scene-sub anim" data-t="0.24" style="margin:18px auto 34px;max-width:1180px">Everything is packaged cleanly across GitHub CI, Google Colab GPU notebooks, local Docker Compose MLOps, and the companion Google NotebookLM Training Guide.</p>
+
+    <div class="kpi-row anim" data-t="0.38" style="text-align:left">
+      <div class="card">
+        <div class="kpi-label">GitHub Repository</div>
+        <div style="font-size:20px;font-weight:700;color:var(--cyan);margin-top:8px">gajulanagaraju/pump-pdm-mlops</div>
+        <div class="kpi-foot">40 files · Automated pytest CI</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Google Colab GPU</div>
+        <div style="font-size:20px;font-weight:700;color:var(--green);margin-top:8px">colab_gpu_training_and_tuning.ipynb</div>
+        <div class="kpi-foot">T4 / L4 Optuna + XGB + PyTorch DL</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Local MLOps Console</div>
+        <div style="font-size:20px;font-weight:700;color:var(--amber);margin-top:8px">FastAPI · MLflow · Grafana</div>
+        <div class="kpi-foot">One-click Replay &amp; Drift Controls</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Learning Companion</div>
+        <div style="font-size:20px;font-weight:700;color:var(--purple);margin-top:8px">Google NotebookLM Guide</div>
+        <div class="kpi-foot">Audio overview, Q&amp;A &amp; study guide</div>
+      </div>
+    </div>
+  </div>
+  <div class="footer-bar"><span>Prepared for Parinitha Gurram — Centrifugal Pump PdM Internship</span><span>End-to-End MLOps Platform v2.0</span></div>
+</section>
+
+<div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+
+<script>
+  const SCENE_IDS = ["scene1","scene2","scene3","scene4","scene5","scene6","scene7","scene8"];
+
+  function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+  function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+
+  // Deterministic seek API called per frame by Playwright/FFmpeg renderer
+  window.seekScene = function(sceneIdx, localProgress, globalProgress) {
+    const id = SCENE_IDS[sceneIdx];
+    document.querySelectorAll(".scene").forEach((el, i) => {
+      el.classList.toggle("active", i === sceneIdx);
+    });
+    document.querySelectorAll(".chap-pill").forEach((pill, i) => {
+      pill.classList.toggle("active", i === sceneIdx);
+      pill.classList.toggle("done", i < sceneIdx);
+    });
+    document.getElementById("progressFill").style.width = (clamp01(globalProgress) * 100).toFixed(2) + "%";
+
+    const activeScene = document.getElementById(id);
+    if (!activeScene) return;
+
+    // Fade/slide entrance animations
+    activeScene.querySelectorAll(".anim").forEach((el) => {
+      const start = parseFloat(el.getAttribute("data-t") || "0");
+      const span = 0.12;
+      const p = easeOutCubic(clamp01((localProgress - start) / span));
+      el.style.opacity = p.toFixed(3);
+      el.style.transform = `translateY(${((1 - p) * 22).toFixed(1)}px)`;
+    });
+
+    // Progressive highlight glow on architecture blocks, charts, and onboarding steps
+    activeScene.querySelectorAll("[data-lit]").forEach((el) => {
+      const [lo, hi] = el.getAttribute("data-lit").split(",").map(Number);
+      const isLit = localProgress >= lo && localProgress <= hi;
+      el.classList.toggle("lit", isLit);
+      el.classList.toggle("highlight", isLit);
+    });
+  };
+
+  // Default preview frame when opened manually in Chrome
+  window.seekScene(0, 0.95, 0.12);
+</script>
+</body>
+</html>
